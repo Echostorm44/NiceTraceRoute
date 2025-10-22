@@ -1,26 +1,53 @@
-# This workflow will build a .NET project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
-
-name: .NET
+name: Build and Release .NET AOT App
 
 on:
   push:
     branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
+  workflow_dispatch:
 
 jobs:
-  build:
-
+  build-and-release:
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: write  # Needed to create releases
+
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 9.0.x
-    - name: Restore dependencies
-      run: dotnet restore
-    - name: Build
-      run: dotnet build --no-restore    
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Publish trimmed AOT (Windows-x64)
+        run: dotnet publish -c Release -r win-x64 -p:PublishAot=true -p:PublishTrimmed=true --self-contained true -o out/win-x64
+
+      - name: Publish trimmed AOT (Linux-x64)
+        run: dotnet publish -c Release -r linux-x64 -p:PublishAot=true -p:PublishTrimmed=true --self-contained true -o out/linux-x64
+
+      - name: Publish trimmed AOT (macOS-x64)
+        run: dotnet publish -c Release -r osx-x64 -p:PublishAot=true -p:PublishTrimmed=true --self-contained true -o out/osx-x64
+
+      - name: Package Artifacts
+        run: |
+          cd out
+          zip -r ../NiceTraceRoute_${{ github.run_number }}.zip .
+          cd ..
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: NiceTraceRoute v${{ github.run_number }}
+          draft: false
+          prerelease: false
+          files: |
+            NiceTraceRoute_${{ github.run_number }}.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
